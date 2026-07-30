@@ -1,9 +1,14 @@
+import type { PlantCategory } from './SeedLibrary'
+
 export interface SeedEntry {
   id: string
   plantName: string
-  plantedDate: string // ISO date string YYYY-MM-DD
+  plantedDate: string
   daysToGerminate: number
   isSprouted: boolean
+  category: PlantCategory
+  notes: string
+  createdAt: string
 }
 
 export const STORAGE_KEY = 'seed-trays'
