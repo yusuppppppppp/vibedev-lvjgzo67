@@ -1,12 +1,9 @@
 import { memo, useRef } from 'react'
 import type { SeedEntry } from '../types/SeedEntry'
-import {
-  formatDisplayDate,
-  getDaysRemaining,
-  getExpectedGerminationDate,
-  getProgressPercent,
-  isPlantedInFuture,
-} from '../utils/dateUtils'
+import { CATEGORY_COLORS, CATEGORY_EMOJIS } from '../types/SeedLibrary'
+import { formatDisplayDate, getDaysElapsed, getDaysRemaining, getExpectedGerminationDate } from '../utils/dateUtils'
+import { CountdownDisplay } from './CountdownDisplay'
+import { ProgressBar } from './ProgressBar'
 
 interface SeedCardProps {
   seed: SeedEntry
@@ -14,57 +11,118 @@ interface SeedCardProps {
   onDelete: (id: string) => void
 }
 
-function Countdown({ seed }: { seed: SeedEntry }) {
-  if (seed.isSprouted) return <p className="cd cd-done">Sprouted! 🌱</p>
-  if (isPlantedInFuture(seed.plantedDate)) return <p className="cd cd-wait">Not started yet</p>
-  const left = getDaysRemaining(getExpectedGerminationDate(seed.plantedDate, seed.daysToGerminate))
-  if (left < 0) return <p className="cd cd-late">Overdue!</p>
-  if (left === 0) return <p className="cd cd-today">Germination day!</p>
-  return <p className="cd cd-ok">{left === 1 ? '1 day left' : `${left} days left`}</p>
-}
+export const SeedCard = memo(function SeedCard({
+  seed,
+  onMarkSprouted,
+  onDelete,
+}: SeedCardProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
 
-function Bar({ seed }: { seed: SeedEntry }) {
-  if (seed.isSprouted) {
-    return <div className="bar bar-done" aria-hidden="true"><div className="bar-i" style={{ width: '100%' }} /></div>
-  }
-  const pct = isPlantedInFuture(seed.plantedDate) ? 0 : getProgressPercent(seed.plantedDate, seed.daysToGerminate)
-  const late = !isPlantedInFuture(seed.plantedDate) && pct >= 100
-  return (
-    <div className={`bar${late ? ' bar-late' : ''}`} role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
-      <div className="bar-i" style={{ width: `${pct}%` }} />
-    </div>
-  )
-}
+  const elapsed = getDaysElapsed(seed.plantedDate)
+  const expected = getExpectedGerminationDate(seed.plantedDate, seed.daysToGerminate)
+  const remaining = getDaysRemaining(expected)
 
-export const SeedCard = memo(function SeedCard({ seed, onMarkSprouted, onDelete }: SeedCardProps) {
-  const dlg = useRef<HTMLDialogElement>(null)
-  const days = seed.daysToGerminate
+  const categoryColor = CATEGORY_COLORS[seed.category]
+  const categoryEmoji = CATEGORY_EMOJIS[seed.category]
+
+  const cardClass = [
+    'seed-card',
+    seed.isSprouted && 'seed-card--sprouted',
+    remaining < 0 && !seed.isSprouted && 'seed-card--overdue',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   return (
-    <article className={`card${seed.isSprouted ? ' on' : ''}`}>
-      <header>
-        <h3 className="card-n">{seed.plantName}</h3>
-        <p className="card-m">
-          Planted {formatDisplayDate(seed.plantedDate)} · {days} {days === 1 ? 'day' : 'days'} to germinate
+    <article className={cardClass}>
+      <header className="seed-card__header">
+        <div className="seed-card__title-row">
+          <h3 className="seed-card__name">{seed.plantName}</h3>
+          <span
+            className="seed-card__badge"
+            style={{ background: `${categoryColor}18`, color: categoryColor, borderColor: `${categoryColor}30` }}
+          >
+            <span aria-hidden="true">{categoryEmoji}</span>
+            {seed.category}
+          </span>
+        </div>
+        <p className="seed-card__meta">
+          Planted {formatDisplayDate(seed.plantedDate)} &middot; {seed.daysToGerminate}d to germinate
         </p>
       </header>
-      <Countdown seed={seed} />
-      <Bar seed={seed} />
-      <div className="card-a">
-        {!seed.isSprouted && (
-          <button type="button" className="btn btn-s" onClick={() => onMarkSprouted(seed.id)}>Sprouted! 🌱</button>
-        )}
-        <button type="button" className="btn btn-g" onClick={() => dlg.current?.showModal()} aria-label={`Delete ${seed.plantName}`}>Delete</button>
+
+      <CountdownDisplay
+        plantedDate={seed.plantedDate}
+        daysToGerminate={seed.daysToGerminate}
+        isSprouted={seed.isSprouted}
+      />
+
+      <ProgressBar
+        plantedDate={seed.plantedDate}
+        daysToGerminate={seed.daysToGerminate}
+        isSprouted={seed.isSprouted}
+        showLabel
+      />
+
+      <div className="seed-card__details">
+        <span className="seed-card__detail">
+          <span className="seed-card__detail-label">Elapsed</span>
+          <span className="seed-card__detail-value">{elapsed}d</span>
+        </span>
+        <span className="seed-card__detail">
+          <span className="seed-card__detail-label">Remaining</span>
+          <span className="seed-card__detail-value">
+            {seed.isSprouted ? '\u2713' : remaining < 0 ? 'N/A' : `${remaining}d`}
+          </span>
+        </span>
       </div>
-      <dialog ref={dlg} className="dlg" onCancel={() => dlg.current?.close()}>
-        <form method="dialog" className="dlg-b">
-          <h3 className="dlg-t">Delete seed entry?</h3>
-          <p className="dlg-m">Remove <strong>{seed.plantName}</strong>? This cannot be undone.</p>
-          <div className="dlg-a">
-            <button type="button" className="btn btn-x" onClick={() => dlg.current?.close()}>Cancel</button>
-            <button type="button" className="btn btn-d" onClick={() => { dlg.current?.close(); onDelete(seed.id) }}>Delete</button>
+
+      {seed.notes && (
+        <p className="seed-card__notes">{seed.notes}</p>
+      )}
+
+      <div className="seed-card__actions">
+        {!seed.isSprouted && (
+          <button
+            type="button"
+            className="btn btn--sprout"
+            onClick={() => onMarkSprouted(seed.id)}
+          >
+            {'\u{1F33F}'} Sprouted!
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn btn--ghost"
+          onClick={() => dialogRef.current?.showModal()}
+          aria-label={`Delete ${seed.plantName}`}
+        >
+          {'\u{1F5D1}\uFE0F'} Delete
+        </button>
+      </div>
+
+      <dialog ref={dialogRef} className="delete-dialog" onCancel={() => dialogRef.current?.close()}>
+        <div className="delete-dialog__content">
+          <h3 className="delete-dialog__title">Delete seed entry?</h3>
+          <p className="delete-dialog__message">
+            Remove <strong>{seed.plantName}</strong> from your tray? This cannot be undone.
+          </p>
+          <div className="delete-dialog__actions">
+            <button type="button" className="btn btn--secondary" onClick={() => dialogRef.current?.close()}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn--danger"
+              onClick={() => {
+                dialogRef.current?.close()
+                onDelete(seed.id)
+              }}
+            >
+              Delete
+            </button>
           </div>
-        </form>
+        </div>
       </dialog>
     </article>
   )
