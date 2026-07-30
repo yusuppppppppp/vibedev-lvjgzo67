@@ -1,38 +1,86 @@
-export const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
-
-export const parseDate = (s: string) => {
-  const [y, m, d] = s.split('-').map(Number)
-  return midnight(new Date(y, m - 1, d))
+export function normalizeToLocalMidnight(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
 }
 
-export const expectedDate = (planted: string, days: number) => {
-  const d = parseDate(planted)
-  d.setDate(d.getDate() + days)
-  return d
+export function parseDateString(dateStr: string): Date {
+  const [year, month, day] = dateStr.split('-').map(Number)
+  return normalizeToLocalMidnight(new Date(year, month - 1, day))
 }
 
-export const daysLeft = (expected: Date, now = new Date()) =>
-  Math.round((midnight(expected).getTime() - midnight(now).getTime()) / 864e5)
-
-export const progressPct = (planted: string, days: number, now = new Date()) => {
-  const p = parseDate(planted)
-  const t = midnight(now)
-  if (t < p) return 0
-  const e = expectedDate(planted, days)
-  const total = e.getTime() - p.getTime()
-  if (total <= 0) return 100
-  return Math.min(((t.getTime() - p.getTime()) / total) * 100, 100)
+export function getExpectedGerminationDate(
+  plantedDate: string,
+  daysToGerminate: number,
+): Date {
+  const planted = parseDateString(plantedDate)
+  const expected = new Date(planted)
+  expected.setDate(expected.getDate() + daysToGerminate)
+  return expected
 }
 
-export const isFuture = (planted: string, now = new Date()) => midnight(now) < parseDate(planted)
+export function getDaysRemaining(expectedDate: Date, today = new Date()): number {
+  const todayMidnight = normalizeToLocalMidnight(today)
+  const expectedMidnight = normalizeToLocalMidnight(expectedDate)
+  const diffMs = expectedMidnight.getTime() - todayMidnight.getTime()
+  return Math.round(diffMs / (1000 * 60 * 60 * 24))
+}
 
-export const formatDisplayDate = (s: string) =>
-  parseDate(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+export function getProgressPercent(
+  plantedDate: string,
+  daysToGerminate: number,
+  today = new Date(),
+): number {
+  const planted = parseDateString(plantedDate)
+  const todayMidnight = normalizeToLocalMidnight(today)
+  if (todayMidnight < planted) return 0
 
-// Aliases for readability in components
-export const getExpectedGerminationDate = expectedDate
-export const getDaysRemaining = daysLeft
-export const getProgressPercent = progressPct
-export const isPlantedInFuture = isFuture
-export const parseDateString = parseDate
-export const normalizeToLocalMidnight = midnight
+  const expected = getExpectedGerminationDate(plantedDate, daysToGerminate)
+  const totalMs = expected.getTime() - planted.getTime()
+  if (totalMs <= 0) return 100
+
+  const elapsedMs = todayMidnight.getTime() - planted.getTime()
+  return Math.min((elapsedMs / totalMs) * 100, 100)
+}
+
+export function isPlantedInFuture(plantedDate: string, today = new Date()): boolean {
+  const planted = parseDateString(plantedDate)
+  return normalizeToLocalMidnight(today) < planted
+}
+
+export function formatDisplayDate(dateStr: string): string {
+  const date = parseDateString(dateStr)
+  return date.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}
+
+export function getDaysElapsed(plantedDate: string, today = new Date()): number {
+  const planted = parseDateString(plantedDate)
+  const todayMidnight = normalizeToLocalMidnight(today)
+  const diffMs = todayMidnight.getTime() - planted.getTime()
+  return Math.max(0, Math.round(diffMs / (1000 * 60 * 60 * 24)))
+}
+
+export function getGerminationStatus(
+  plantedDate: string,
+  daysToGerminate: number,
+  isSprouted: boolean,
+): 'sprouted' | 'overdue' | 'today' | 'counting' | 'future' {
+  if (isSprouted) return 'sprouted'
+  if (isPlantedInFuture(plantedDate)) return 'future'
+
+  const expected = getExpectedGerminationDate(plantedDate, daysToGerminate)
+  const remaining = getDaysRemaining(expected)
+  if (remaining < 0) return 'overdue'
+  if (remaining === 0) return 'today'
+  return 'counting'
+}
+
+export function getTodayISO(): string {
+  const d = new Date()
+  const year = d.getFullYear()
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
